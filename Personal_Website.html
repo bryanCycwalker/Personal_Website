@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個人網頁設計 - Pro 級完美飛梭與轉場版</title>
+    <style>
+        /* ================= 基礎設定 ================= */
+        :root {
+            --bg-light: #ffffff; 
+            --bg-dark: #121212; 
+            --text-dark: #333; 
+            --text-light: #f4f4f4;
+            --pipe-filled: #cce8ff; 
+            --pipe-head: #00d4ff; 
+            --box-border: #ccc; 
+            --box-text: #888; 
+            --box-bg: #fff;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Helvetica Neue', Arial, sans-serif; 
+            overflow-x: hidden; 
+            background-color: var(--bg-light); 
+            color: var(--text-dark); 
+            transition: background-color 0.2s linear; 
+        }
+        a { text-decoration: none; color: inherit; }
+        
+        /* ================= Header (頂部橫幅) ================= */
+        header {
+            position: fixed; top: 0; left: 0; width: 100%; height: 60px; 
+            background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px);
+            display: flex; justify-content: space-between; align-items: center; padding: 0 40px; 
+            z-index: 1000; box-shadow: 0 1px 5px rgba(0,0,0,0.05);
+            transform: translateY(0); 
+            animation: slideDownHeader 1s cubic-bezier(0.25, 1, 0.5, 1) 1.5s forwards; 
+            transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1); 
+        }
+        @keyframes slideDownHeader { 
+            from { transform: translateY(-100%); }
+            to { transform: translateY(0); } 
+        }
+        header.header-hidden { transform: translateY(-100%) !important; }
+        
+        .header-left, .header-center, .header-right { flex: 1; }
+        .header-center { text-align: center; display: flex; justify-content: center; gap: 30px; font-weight: 500; letter-spacing: 1px;}
+        .header-right { text-align: right; }
+        .menu-btn { cursor: pointer; font-weight: bold; padding: 10px; letter-spacing: 1px;}
+
+        /* ================= 側邊選單 ================= */
+        .menu-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1001; opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+        .menu-overlay.active { opacity: 1; pointer-events: auto; }
+        .side-menu { position: fixed; top: 0; right: -400px; width: 400px; height: 100vh; background: var(--bg-dark); color: var(--text-light); z-index: 1002; transition: right 0.5s cubic-bezier(0.4, 0, 0.2, 1); padding: 100px 50px; display: flex; flex-direction: column; gap: 40px; }
+        .side-menu.active { right: 0; }
+        .side-menu a { font-size: 28px; text-transform: uppercase; letter-spacing: 3px; transition: color 0.3s; position: relative; width: fit-content; cursor: pointer;}
+        .side-menu a::after { content: ''; position: absolute; bottom: -5px; left: 0; width: 0; height: 2px; background: #fff; transition: width 0.3s;}
+        .side-menu a:hover::after { width: 100%; }
+
+        /* ================= 全局動畫 3D 畫布 ================= */
+        #fixed-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; z-index: 1; pointer-events: none; overflow: hidden; perspective: 1200px; }
+        #master-scene { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform-style: preserve-3d; will-change: transform; transition: opacity 0.3s ease; }
+
+        /* --- 標題區 --- */
+        #hero-title-group { position: absolute; top: 25vh; left: 0; width: 100%; display: flex; flex-direction: column; align-items: center; will-change: transform, opacity; z-index: 5;}
+        .hero-title-container { overflow: hidden; padding-bottom: 10px; }
+        .hero-title { font-size: 5rem; font-weight: 900; letter-spacing: 5px; color: var(--text-dark); transform: translateY(110%); animation: slideUp 0.6s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+        .hero-subtitle { display: flex; width: 100%; max-width: 900px; justify-content: center; align-items: flex-start; margin-top: 5px; font-size: 1.5rem; letter-spacing: 3px; color: #666; font-weight: 300; }
+        .sub-left { flex: 1; text-align: right; padding-right: 20px; clip-path: inset(0 0 0 100%); animation: wipeLeft 0.6s ease 1.3s forwards; }
+        .sub-right { flex: 1; text-align: left; padding-left: 20px; clip-path: inset(0 100% 0 0); animation: wipeRight 0.6s ease 1.8s forwards; }
+        .sub-center { width: 2px; display: flex; flex-direction: column; align-items: center; position: relative; }
+        #hero-sep { width: 2px; height: 30px; background: #999; transform-origin: top; transform: scaleY(0); animation: scaleYIn 0.4s ease 0.8s forwards; }
+        
+        @keyframes slideUp { to { transform: translateY(0); } }
+        @keyframes scaleYIn { to { transform: scaleY(1); } }
+        @keyframes wipeLeft { to { clip-path: inset(0 0 0 0); } }
+        @keyframes wipeRight { to { clip-path: inset(0 0 0 0); } }
+
+        /* --- 🌟 飛梭經驗卡片 (自適應寬度修復) 🌟 --- */
+        #cards-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 0; transform-style: preserve-3d; z-index: 2; }
+        .warp-card { 
+            position: absolute; top: 0; display: flex; align-items: center; 
+            width: min(380px, 40vw); /* 確保在小螢幕時自動縮小，不會破版 */
+            min-height: 120px; padding-bottom: 35px; opacity: 0; pointer-events: none; 
+            will-change: transform, opacity; transform-style: preserve-3d; 
+        }
+        .warp-card.work { left: calc(50% + 15px); flex-direction: row; } 
+        .warp-card.edu { right: calc(50% + 15px); flex-direction: row-reverse; } 
+        .warp-line { width: 40px; height: 2px; background: transparent; flex-shrink: 0; }
+        .warp-content { flex: 1; padding: 0 15px; text-align: left; }
+        .warp-card.edu .warp-content { text-align: right; }
+        .warp-content h3 { font-size: 20px; margin-bottom: 8px; color: #111; line-height: 1.3;}
+        .warp-content p { font-size: 14px; color: #666; line-height: 1.5;}
+        
+        .warp-date { position: absolute; bottom: 5px; background: #333; color: #fff; padding: 5px 16px; border-radius: 20px; z-index: 10; font-weight: bold; font-size: 12px; letter-spacing: 1px; white-space: nowrap; }
+        .warp-card.work .warp-date { left: -5px; transform: translateX(-50%); }
+        .warp-card.edu .warp-date { right: -5px; transform: translateX(50%); }
+
+        /* --- SVG 管線共用樣式 --- */
+        #exp-svg-container, #pipe-stage { position: absolute; top: 0; left: 0; width: 100%; overflow: visible; }
+        #pipe-svg-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+        .pipe-tail { stroke: var(--pipe-filled); stroke-width: 4; fill: none; stroke-linecap: round; stroke-linejoin: round;}
+        .pipe-glow { stroke: rgba(0, 212, 255, 0.4); stroke-width: 12; fill: none; stroke-linecap: round; stroke-linejoin: round;}
+        .pipe-core { stroke: var(--pipe-head); stroke-width: 4; fill: none; stroke-linecap: round; stroke-linejoin: round;}
+
+        /* --- 🌟 雙層技能矩形磚塊 (增加自動換行) 🌟 --- */
+        #skill-boxes-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        .skill-box, .cat-box { 
+            --accent-color: #00d4ff; position: absolute; font-family: 'Courier New', monospace; 
+            font-weight: bold; transform: translate(-50%, -50%); transition: all 0.3s ease; opacity: 0; z-index: 4; 
+            text-align: center; line-height: 1.3;
+        }
+        .cat-box { 
+            background: #1a1a1a; border: 2px solid var(--accent-color); color: #fff; 
+            padding: 10px 25px; font-size: 18px; letter-spacing: 2px; border-radius: 30px; box-shadow: 0 5px 20px rgba(0,0,0,0.3); z-index: 5; 
+        }
+        .cat-box.flooded { opacity: 1; animation: catFlash 1.5s cubic-bezier(0.1, 0.8, 0.1, 1) forwards; }
+        @keyframes catFlash { 
+            0% { background: var(--accent-color); color: #000; box-shadow: 0 0 35px var(--accent-color); transform: translate(-50%, -50%) scale(1.15); } 
+            100% { background: #222; border-color: var(--accent-color); color: var(--accent-color); box-shadow: 0 0 15px var(--accent-color); transform: translate(-50%, -50%) scale(1); } 
+        }
+        
+        .skill-box { 
+            background: var(--box-bg); border: 2px solid var(--box-border); color: var(--box-text); 
+            padding: 8px 16px; font-size: 14px; letter-spacing: 1px; border-radius: 6px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); 
+        }
+        .skill-box.flooded { opacity: 1; animation: skillFlash 1.5s cubic-bezier(0.1, 0.8, 0.1, 1) forwards; }
+        @keyframes skillFlash { 
+            0% { border-color: var(--accent-color); color: var(--accent-color); box-shadow: 0 0 25px var(--accent-color), inset 0 0 10px var(--accent-color); transform: translate(-50%, -50%) scale(1.15); } 
+            100% { border-color: var(--accent-color); background: #f9f9f9; color: #111; box-shadow: 0 0 10px var(--accent-color); transform: translate(-50%, -50%) scale(1); } 
+        }
+
+        /* 轉場黑幕過渡層 */
+        .dark-transition-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: var(--bg-dark); opacity: 0; z-index: 10; pointer-events: none; }
+
+        /* ================= 實際滾動內容區 ================= */
+        #scroll-content { position: relative; z-index: 20; }
+        #animation-spacer { width: 100%; pointer-events: none; } 
+
+        /* ================= Gallery ================= */
+        #section3-track { position: relative; height: 350vh; color: var(--text-light); }
+        
+        #section3-sticky { 
+            position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; 
+            justify-content: center; overflow: hidden; padding: 2vh 0; 
+        }
+        .gallery-header { text-align: center; margin-bottom: 2vh; }
+        .gallery-header h2 { font-size: clamp(1.8rem, 4vh, 2.5rem); letter-spacing: 4px; margin-bottom: 1vh; color: #fff; }
+        .gallery-header p { color: #888; font-style: italic; font-size: clamp(14px, 1.5vh, 18px); }
+        
+        .gallery-row { display: flex; gap: 2vw; padding: 1vh 5vw; width: max-content; will-change: transform; }
+        .gallery-item { 
+            position: relative; 
+            width: clamp(260px, 42vh, 450px); 
+            height: clamp(160px, 28vh, 280px); 
+            border-radius: 16px; overflow: hidden; flex-shrink: 0; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.8); 
+        }
+        .gallery-item img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94); filter: brightness(0.8); }
+        .gallery-item:hover img { transform: scale(1.08); filter: brightness(1); }
+        
+        .gallery-info { 
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 33%; 
+            background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 60%, rgba(0,0,0,0) 100%); 
+            display: flex; align-items: flex-end; justify-content: flex-start; 
+            padding: 20px 25px; opacity: 0; transition: opacity 0.4s ease; 
+            z-index: 10; 
+        }        
+        .gallery-item:hover .gallery-info { opacity: 1; }
+        .gallery-info h3 { 
+            font-size: clamp(16px, 2vh, 22px); 
+            margin: 0; 
+            color: #fff; font-weight: bold; letter-spacing: 1px;
+        }
+        .gallery-info p { font-size: 14px; color: #aaa;}
+
+        /* ================= Testimonials & Contact ================= */
+        #section4 { padding: 120px 5vw; background-color: #1a1a1a; color: var(--text-light); }
+        .testimonial-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 40px; margin-top: 50px;}
+        .testimonial-card { background: #222; padding: 40px; border-radius: 16px; border-top: 4px solid #555; opacity: 0; transform: translateY(60px); transition: all 0.8s cubic-bezier(0.25, 1, 0.5, 1); box-shadow: 0 15px 35px rgba(0,0,0,0.5); }
+        .testimonial-card.show { opacity: 1; transform: translateY(0); }
+        .referrer-info { display: flex; align-items: center; gap: 20px; margin-bottom: 25px; }
+        .referrer-img { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; border: 2px solid #555;}
+        .referrer-info h4 { font-size: 18px; margin-bottom: 5px; color:#fff;}
+        .referrer-info p { font-size: 14px; color: #888;}
+        .testimonial-text { font-style: italic; color: #ccc; line-height: 1.6;}
+        
+        #section5 { height: 100vh; background-color: #0d0d0d; color: #fff; display: flex; justify-content: center; align-items: center; text-align: center; flex-direction: column; }
+        .contact-title { font-size: 4rem; margin-bottom: 30px; letter-spacing: 8px; font-weight: 200; }
+        .contact-email { font-size: 1.8rem; border-bottom: 2px solid #fff; padding-bottom: 8px; transition: color 0.3s, border-color 0.3s;}
+        .contact-email:hover { color: #aaa; border-color: #aaa;}
+
+        /* ================= 🌟 螢幕響應式微調 (Responsive) 🌟 ================= */
+        @media (max-width: 768px) {
+            header { padding: 0 20px; }
+            .hero-title { font-size: 3rem; letter-spacing: 2px; }
+            .hero-subtitle { font-size: 1.1rem; flex-direction: column; align-items: center; gap: 10px; }
+            .sub-left, .sub-right { padding: 0; text-align: center; clip-path: none; animation: none; }
+            .sub-center { display: none; }
+            
+            /* 讓技能方塊在小螢幕時縮小字體並允許換行 */
+            .cat-box { padding: 8px 12px; font-size: 14px; max-width: 140px; white-space: pre-wrap; }
+            .skill-box { padding: 6px 10px; font-size: 12px; max-width: 100px; white-space: pre-wrap; }
+            
+            .warp-content h3 { font-size: 16px; margin-bottom: 4px; }
+            .warp-content p { font-size: 12px; }
+            #section4 { padding: 80px 5vw; }
+            .contact-title { font-size: 2.5rem; letter-spacing: 4px; }
+        }
+        @media (max-width: 480px) {
+            .cat-box { padding: 6px 10px; font-size: 12px; max-width: 100px; }
+            .skill-box { padding: 5px 8px; font-size: 11px; max-width: 90px; }
+            .warp-content h3 { font-size: 14px; }
+            .warp-content p { font-size: 11px; line-height: 1.3; }
+            .warp-card { padding-bottom: 25px; min-height: 100px; }
+        }
+    </style>
+</head>
+<body>
+
+    <header id="main-header">
+        <div class="header-left"><a href="#" style="font-weight: bold;">EN</a> <span style="color:#ccc; margin:0 5px;">|</span> <a href="#">CH</a></div>
+        <div class="header-center"><a href="#">LINKEDIN</a> <a href="#">EMAIL</a></div>
+        <div class="header-right"><div class="menu-btn" onclick="toggleMenu()">MENU ☰</div></div>
+    </header>
+
+    <div class="menu-overlay" id="menu-overlay" onclick="toggleMenu()"></div>
+    <div class="side-menu" id="side-menu">
+        <a onclick="scrollToTarget('experience')">Experience</a>
+        <a onclick="scrollToTarget('skills')">Skill Tree</a>
+        <a onclick="scrollToTarget('portfolio')">Portfolio</a>
+        <a onclick="scrollToTarget('section4')">Testimonials</a>
+        <a onclick="scrollToTarget('section5')">Contact</a>
+    </div>
+
+    <div id="fixed-canvas">
+        <div id="master-scene">
+            <div id="hero-title-group">
+                <div class="hero-title-container"><div class="hero-title">BO YUAN CHEN</div></div>
+                <div class="hero-subtitle">
+                    <div class="sub-left">Atmospheric Science</div>
+                    <div class="sub-center">
+                        <div id="hero-sep"></div>
+                    </div>
+                    <div class="sub-right">Cartography</div>
+                </div>
+            </div>
+            
+            <div id="cards-wrapper"></div>
+            <svg id="exp-svg-container"></svg>
+
+            <div id="pipe-stage">
+                <svg id="pipe-svg-container"></svg>
+                <div id="skill-boxes-layer"></div>
+            </div>
+        </div>
+
+        <div class="dark-transition-overlay" id="dark-overlay"></div>
+    </div>
+
+    <div id="scroll-content">
+        <div id="animation-spacer"></div>
+        
+        <section id="section3-track">
+            <div id="section3-sticky">
+                <div class="gallery-header">
+                    <h2>PORTFOLIO GALLERY</h2>
+                    <p>Scroll to Pan</p>
+                </div>
+                
+                <div class="gallery-row" id="gallery-row-1" style="transform: translate3d(0, 0, 0);">
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?1" alt=""><div class="gallery-info"><h3>Project Name 1</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?2" alt=""><div class="gallery-info"><h3>Project Name 2</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?3" alt=""><div class="gallery-info"><h3>Project Name 3</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?4" alt=""><div class="gallery-info"><h3>Project Name 4</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?11" alt=""><div class="gallery-info"><h3>Project Name 5</h3></div></div>
+                </div>
+                
+                <div class="gallery-row" id="gallery-row-2" style="margin-top: 3vh; transform: translate3d(-9999px, 0, 0);">
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?5" alt=""><div class="gallery-info"><h3>Project Name 6</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?6" alt=""><div class="gallery-info"><h3>Project Name 7</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?7" alt=""><div class="gallery-info"><h3>Project Name 8</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?8" alt=""><div class="gallery-info"><h3>Project Name 9</h3></div></div>
+                    <div class="gallery-item"><img src="https://picsum.photos/800/500?12" alt=""><div class="gallery-info"><h3>Project Name 10</h3></div></div>
+                </div>
+            </div>
+        </section>
+        
+        <section id="section4">
+            <h2 style="text-align: center; margin-bottom: 20px; font-size: 2.5rem; letter-spacing: 4px;">TESTIMONIALS</h2>
+            <div class="testimonial-grid">
+                <div class="testimonial-card" style="border-top-color: #6c7a89;"><div class="referrer-info"><img src="https://picsum.photos/150/150?9" class="referrer-img" alt=""><div><h4>Dr. Smith</h4><p>Professor</p></div></div><p class="testimonial-text">"這位學生在專案中展現了極高的自我驅動力..."</p></div>
+                <div class="testimonial-card" style="border-top-color: #8da6a6;"><div class="referrer-info"><img src="https://picsum.photos/150/150?10" class="referrer-img" alt=""><div><h4>Jane Doe</h4><p>Senior Tech Lead</p></div></div><p class="testimonial-text">"跟他在團隊合作非常愉快，不僅溝通流暢..."</p></div>
+                <div class="testimonial-card" style="border-top-color: #b3b3b3;"><div class="referrer-info"><img src="https://picsum.photos/150/150?11" class="referrer-img" alt=""><div><h4>John Lee</h4><p>Client</p></div></div><p class="testimonial-text">"完美達成了我們的需求，特別是那個互動式的網頁..."</p></div>
+            </div>
+        </section>
+        <section id="section5">
+            <div class="contact-title">LET'S CREATE MAGIC.</div>
+            <a href="mailto:hello@example.com" class="contact-email">bryanchen5214@gmail.com</a>
+        </section>
+    </div>
+
+    <script>
+        // ================= (1) 基礎計算與 DOM 生成 =================
+        const vw = document.body.clientWidth; 
+        const vh = window.innerHeight;
+        const centerX = vw / 2;
+
+        const expData = [
+            { type: 'edu', date: '2023.10 - 2025.09', title: 'M.Sc. Cartography', desc: 'Erasmus Mundus Program' },
+            { type: 'edu', date: '2023.04', title: 'Erasmus Mundus Scholarship', desc: 'Full funding, 2 years' },
+            { type: 'work', date: '2022.10 - 2023.05', title: 'Senior Climate Risk Analyst', desc: 'IIS, Inc. Taipei' },
+            { type: 'work', date: '2020.02 - 2020.06', title: 'Teaching Assistant', desc: 'Meteorology Statistics' },
+            { type: 'edu', date: '2019.08 - 2022.07', title: 'M.Sc. Atmospheric Science', desc: 'NTU Taipei' },
+            { type: 'edu', date: '2015.08 - 2019.07', title: 'B.Sc. Atmospheric Science', desc: 'NTU Taipei' }
+        ];
+
+        // 參數設定
+        const firstCardTop = 650; // 第一張卡片高度，給予線頭下墜空間
+        const cardSpacing = 230;  // 卡片間距
+        const scrollStartDraw = 100; // 捲動超過此數值才開始畫線
+        const scrollPerCard = 600;   // 每畫一張卡片需要滾動的距離 (越長越有阻尼感)
+        const cardsEndScroll = 400 + (expData.length * scrollPerCard);
+        const pipeScrollStart = cardsEndScroll + 400; // 技能樹開始的滾動點
+        const cometLength = 120; // 發光彗星頭長度
+
+        // 建立經驗卡片 DOM
+        const cardContainer = document.getElementById('cards-wrapper');
+        expData.forEach((data, index) => {
+            let isEdu = data.type === 'edu';
+            let card = document.createElement('div');
+            card.className = `warp-card ${isEdu ? 'edu' : 'work'}`;
+            card.style.top = `${firstCardTop + index * cardSpacing}px`; 
+            card.innerHTML = `
+                <div class="warp-line"></div>
+                <div class="warp-content">
+                    <h3>${data.title}</h3>
+                    <p>${data.desc}</p>
+                </div>
+                <div class="warp-date">${data.date}</div>
+            `;
+            cardContainer.appendChild(card);
+        });
+
+        // ================= (2) 雙層技能樹動態生成 =================
+        const skillGroupData = [
+            { category: "GIS Software", color: "#00d4ff", skills: ["ArcGIS", "QGIS"] },
+            { category: "Data & Analytics", color: "#00ffcc", skills: ["Python", "C++", "MATLAB"] },
+            { category: "Design & Viz", color: "#99e6ff", skills: ["Inkscape", "Figma", "Adobe Illustrator"] },
+            { category: "Web & Mobile Tools", color: "#0088ff", skills: ["HTML", "CSS", "JavaScript", "Android Studio"] },
+            { category: "Database", color: "#4da6ff", skills: ["SQL (PostgreSQL)"] },
+            { category: "Microsoft Office", color: "#6699ff", skills: ["PowerPoint", "Word", "Excel"] },
+            // 🌟 語言類別：調整為專業的大地色 (Tan/Warm Earth)，與藍色背景形成優雅對比
+            { category: "Languages", color: "#b08968", skills: ["English (C1)", "German (B2)", "French (A2)", "Japanese (A2)", "Chinese (Native)"] }
+        ];
+
+        const pipeStage = document.getElementById('pipe-stage');
+        const pipeSvg = document.getElementById('pipe-svg-container');
+        const boxesLayer = document.getElementById('skill-boxes-layer');
+        
+        let cardsTotalHeight = firstCardTop + (expData.length - 1) * cardSpacing; 
+        let pipeStageTopOffset = cardsTotalHeight + 450; 
+        let pipeStageHeight = 1200; 
+        
+        pipeStage.style.top = `${pipeStageTopOffset}px`;
+        pipeStage.style.height = `${pipeStageHeight}px`;
+        
+        let svgHTML = '';
+        let animPaths = [];
+        let r = 25;
+
+        // 畫主幹
+        let trunkPath = `M ${centerX} 0 L ${centerX} ${pipeStageHeight}`;
+        svgHTML += `<path id="trunk-tail" class="pipe-tail" d="${trunkPath}" />`;
+        svgHTML += `<path id="trunk-glow" class="pipe-glow" d="${trunkPath}" />`;
+        svgHTML += `<path id="trunk-core" class="pipe-core" d="${trunkPath}" />`;
+
+        let yStep = pipeStageHeight / (skillGroupData.length + 1);
+        let yCursor = yStep * 0.4; 
+
+        skillGroupData.forEach((group, i) => {
+            let side = (i % 2 === 0) ? -1 : 1; 
+            let branchY = yCursor + (Math.random() * yStep * 0.1); 
+            
+            // 🌟 響應式修復：限制分類節點的擴展距離，保證不超出螢幕
+            let catDist = Math.min(180, vw * 0.18);
+            let catX = centerX + side * catDist; 
+            let catY = branchY + 60; 
+            let catD = `M ${centerX} ${branchY} L ${catX - side*r} ${branchY} Q ${catX} ${branchY} ${catX} ${branchY + r} L ${catX} ${catY}`;
+            
+            svgHTML += `<path id="cat-${i}-tail" class="pipe-tail" d="${catD}" />`;
+            svgHTML += `<path id="cat-${i}-glow" class="pipe-glow" stroke="${group.color}" d="${catD}" />`;
+            svgHTML += `<path id="cat-${i}-core" class="pipe-core" stroke="${group.color}" d="${catD}" />`;
+
+            let catBox = document.createElement('div');
+            catBox.className = 'cat-box';
+            catBox.innerText = group.category;
+            catBox.style.left = `${catX}px`;
+            catBox.style.top = `${catY}px`;
+            catBox.style.setProperty('--accent-color', group.color);
+            boxesLayer.appendChild(catBox);
+
+            let catData = { id: `cat-${i}`, triggerDepth: branchY, boxEl: catBox, flashed: false, len: 0, children: [] };
+
+            let skillCount = group.skills.length;
+            // 🌟 響應式修復：如果螢幕太小導致文字換行變高，這裡自動增加垂直間距防重疊
+            let spacingY = (vw <= 480) ? 85 : 70; 
+            let startSkillY = catY - ((skillCount - 1) / 2) * spacingY; 
+            
+            // 🌟 響應式修復：嚴格計算技能節點距離中心的絕對位置，絕不超出螢幕邊緣
+            let skillDist = Math.min(360, vw * 0.38); 
+            let skillX = centerX + side * skillDist; 
+
+            // 畫第二層分岔 (至小技能方塊)
+            group.skills.forEach((skillName, j) => {
+                let itemY = startSkillY + j * spacingY;
+                let sD = "";
+
+                if (itemY > catY + 5) { 
+                    sD = `M ${catX} ${catY} L ${catX} ${itemY - r} Q ${catX} ${itemY} ${catX + side*r} ${itemY} L ${skillX} ${itemY}`;
+                } else if (itemY < catY - 5) { 
+                    sD = `M ${catX} ${catY} L ${catX} ${itemY + r} Q ${catX} ${itemY} ${catX + side*r} ${itemY} L ${skillX} ${itemY}`;
+                } else { 
+                    sD = `M ${catX} ${catY} L ${skillX} ${itemY}`;
+                }
+
+                svgHTML += `<path id="skill-${i}-${j}-tail" class="pipe-tail" d="${sD}" />`;
+                svgHTML += `<path id="skill-${i}-${j}-glow" class="pipe-glow" stroke="${group.color}" d="${sD}" />`;
+                svgHTML += `<path id="skill-${i}-${j}-core" class="pipe-core" stroke="${group.color}" d="${sD}" />`;
+
+                let skillBox = document.createElement('div');
+                skillBox.className = 'skill-box';
+                skillBox.innerText = skillName;
+                skillBox.style.left = `${skillX}px`;
+                skillBox.style.top = `${itemY}px`;
+                skillBox.style.setProperty('--accent-color', group.color);
+                boxesLayer.appendChild(skillBox);
+
+                catData.children.push({ id: `skill-${i}-${j}`, boxEl: skillBox, flashed: false, len: 0 });
+            });
+
+            animPaths.push(catData);
+            yCursor += yStep;
+        });
+        
+        pipeSvg.innerHTML = svgHTML;
+
+        // 計算總滾動距離並預先設定 spacer 高度
+        const galleryGap = 200; 
+        const pipeEndScroll = pipeScrollStart + (pipeStageHeight / 1.2); 
+        document.getElementById('animation-spacer').style.height = `${Math.floor(pipeEndScroll + vh + galleryGap)}px`;
+
+        let originStartY = 250; 
+        let expLen = 0, trunkLen = 0;
+
+        // 延遲執行以確保 DOM 渲染完畢能抓到正確的起始位置
+        setTimeout(() => {
+            let sepEl = document.getElementById('hero-sep');
+            let masterScene = document.getElementById('master-scene');
+            let sepRect = sepEl.getBoundingClientRect();
+            let masterRect = masterScene.getBoundingClientRect();
+            
+            originStartY = (sepRect.bottom - masterRect.top) - 50; 
+            
+            let currentX = centerX;
+            let expPathD = `M ${currentX} ${originStartY} `; 
+            
+            expData.forEach((data, i) => {
+                let cardTopY = firstCardTop + i * cardSpacing; 
+                let boxTop = cardTopY - 40; 
+                
+                // 🌟 響應式修復：抓取當下卡片的真實寬度去計算管線轉彎距離，保證不超出螢幕且完美包覆
+                let actualCardWidth = Math.min(380, vw * 0.40);
+                let centerOffset = 15; // 固定的偏離中心距離
+                let paddingAroundCard = Math.min(30, vw * 0.04); // 管線距離卡片的留白
+                let expBranchDist = actualCardWidth + centerOffset + paddingAroundCard;
+                
+                let nextOutX = (data.type === 'edu') ? centerX - expBranchDist : centerX + expBranchDist; 
+
+                expPathD += `L ${currentX} ${boxTop - r} `;
+                expPathD += `Q ${currentX} ${boxTop} ${currentX < nextOutX ? currentX + r : currentX - r} ${boxTop} `;
+                expPathD += `L ${currentX < nextOutX ? nextOutX - r : nextOutX + r} ${boxTop} `;
+                expPathD += `Q ${nextOutX} ${boxTop} ${nextOutX} ${boxTop + r} `;
+
+                currentX = nextOutX; 
+
+                if (i === expData.length - 1) {
+                    let boxBottom = cardTopY + 200;
+                    expPathD += `L ${currentX} ${boxBottom - r} `;
+                    expPathD += `Q ${currentX} ${boxBottom} ${currentX < centerX ? currentX + r : currentX - r} ${boxBottom} `;
+                    expPathD += `L ${currentX < centerX ? centerX - r : centerX + r} ${boxBottom} `;
+                    expPathD += `Q ${centerX} ${boxBottom} ${centerX} ${boxBottom + r} `;
+                    currentX = centerX;
+                }
+            });
+
+            expPathD += `L ${centerX} ${pipeStageTopOffset}`;
+            document.getElementById('exp-svg-container').innerHTML = `
+                <path id="exp-tail" class="pipe-tail" d="${expPathD}" />
+                <path id="exp-glow" class="pipe-glow" d="${expPathD}" />
+                <path id="exp-core" class="pipe-core" d="${expPathD}" />
+            `;
+
+            // 計算所有 SVG 路徑的長度供後續使用
+            let expPathEl = document.getElementById('exp-tail');
+            if (expPathEl) expLen = expPathEl.getTotalLength();
+            ['tail', 'glow', 'core'].forEach(type => {
+                let el = document.getElementById(`exp-${type}`);
+                if (el) { el.style.strokeDasharray = `${expLen} ${expLen}`; el.style.strokeDashoffset = expLen; }
+            });
+
+            let trunkEl = document.getElementById('trunk-tail');
+            if (trunkEl) trunkLen = trunkEl.getTotalLength();
+            
+            animPaths.forEach(cat => {
+                let catEl = document.getElementById(`${cat.id}-tail`);
+                if (catEl) cat.len = catEl.getTotalLength();
+                ['tail', 'glow', 'core'].forEach(type => {
+                    let el = document.getElementById(`${cat.id}-${type}`);
+                    if (el) { el.style.strokeDasharray = `${cat.len} ${cat.len}`; el.style.strokeDashoffset = cat.len; }
+                });
+
+                cat.children.forEach(skill => {
+                    let sEl = document.getElementById(`${skill.id}-tail`);
+                    if (sEl) skill.len = sEl.getTotalLength();
+                    skill.triggerDepth = cat.triggerDepth + cat.len; 
+
+                    ['tail', 'glow', 'core'].forEach(type => {
+                        let el = document.getElementById(`${skill.id}-${type}`);
+                        if (el) { el.style.strokeDasharray = `${skill.len} ${skill.len}`; el.style.strokeDashoffset = skill.len; }
+                    });
+                });
+            });
+            
+            ['tail', 'glow', 'core'].forEach(type => {
+                let el = document.getElementById(`trunk-${type}`);
+                if (el) { el.style.strokeDasharray = `${trunkLen} ${trunkLen}`; el.style.strokeDashoffset = trunkLen; }
+            });
+            
+        }, 50);
+
+        // ================= (3) 輔助功能 =================
+        function toggleMenu() {
+            document.getElementById('side-menu').classList.toggle('active');
+            document.getElementById('menu-overlay').classList.toggle('active');
+        }
+
+        function scrollToTarget(targetId) {
+            toggleMenu(); 
+            let targetY = 0;
+            if (targetId === 'experience') targetY = startWarp + 100; 
+            else if (targetId === 'skills') targetY = pipeScrollStart + 200;
+            else if (targetId === 'portfolio') targetY = pipeEndScroll + vh; 
+            else {
+                let el = document.getElementById(targetId);
+                if (el) targetY = el.getBoundingClientRect().top + window.scrollY;
+            }
+            window.scrollTo({ top: targetY, behavior: 'smooth' });
+        }
+
+        // ================= (4) 核心捲動邏輯 =================
+        const s3Track = document.getElementById('section3-track');
+        const darkOverlay = document.getElementById('dark-overlay');
+        const masterScene = document.getElementById('master-scene');
+        const row1 = document.getElementById('gallery-row-1');
+        const row2 = document.getElementById('gallery-row-2');
+        const mainHeader = document.getElementById('main-header');
+        
+        let lastScroll = 0;
+
+        window.addEventListener('scroll', () => {
+            let scrollY = window.scrollY;
+            let cardsEl = document.querySelectorAll('.warp-card');
+
+            // --- Header 顯示與隱藏邏輯 ---
+            if (scrollY > lastScroll && scrollY > 100) {
+                mainHeader.classList.add('header-hidden');
+            } else {
+                mainHeader.classList.remove('header-hidden');
+            }
+            lastScroll = scrollY;
+
+            // --- 標題動畫 ---
+            if (scrollY < 400) {
+                document.getElementById('hero-title-group').style.transform = `translateY(-${scrollY * 0.4}px)`;
+                document.getElementById('hero-title-group').style.opacity = 1 - (scrollY / 300);
+            } else document.getElementById('hero-title-group').style.opacity = 0;
+
+            // --- 經驗管線推進邏輯 ---
+            let expDrawProgress = 0;
+            if (scrollY > scrollStartDraw) {
+                expDrawProgress = (scrollY - scrollStartDraw) / (pipeScrollStart - scrollStartDraw);
+                expDrawProgress = Math.max(0, Math.min(expDrawProgress, 1));
+            }
+            let expDrawDist = expDrawProgress * expLen;
+            let absolutePenY = originStartY; 
+
+            let expTailEl = document.getElementById('exp-tail');
+            if (expTailEl && expLen > 0) {
+                expTailEl.style.strokeDashoffset = expLen - expDrawDist;
+                let eCometDash = `${cometLength} ${expLen + 1000}`;
+                document.getElementById('exp-glow').style.strokeDasharray = eCometDash;
+                document.getElementById('exp-core').style.strokeDasharray = eCometDash;
+                document.getElementById('exp-glow').style.strokeDashoffset = cometLength - expDrawDist;
+                document.getElementById('exp-core').style.strokeDashoffset = cometLength - expDrawDist;
+                
+                if (expDrawDist > 0) {
+                    absolutePenY = expTailEl.getPointAtLength(expDrawDist).y;
+                }
+            }
+
+            // --- 卡片飛梭動畫 ---
+            cardsEl.forEach((card, index) => {
+                let cardTargetY = firstCardTop + index * cardSpacing;
+                let revealStart = cardTargetY - 40; 
+                let revealEnd = cardTargetY + 300; 
+
+                if (scrollY < scrollStartDraw || absolutePenY <= revealStart) {
+                    card.style.transform = `translate3d(0, 150px, -1000px)`; 
+                    card.style.opacity = 0; 
+                    card.style.pointerEvents = "none";
+                    card.style.visibility = "hidden";
+                } else if (absolutePenY < revealEnd) {
+                    let p = (absolutePenY - revealStart) / (revealEnd - revealStart);
+                    let easeOut = 1 - Math.pow(1 - p, 4); 
+                    card.style.visibility = "visible"; 
+                    card.style.transform = `translate3d(0, ${150 * (1 - easeOut)}px, ${-1000 * (1 - easeOut)}px)`; 
+                    card.style.opacity = Math.min(p * 2, 1);
+                    card.style.pointerEvents = "auto";
+                } else {
+                    card.style.visibility = "visible"; 
+                    card.style.transform = `translate3d(0, 0px, 0px)`; 
+                    card.style.opacity = 1; 
+                    card.style.pointerEvents = "auto";
+                }
+            });
+
+            // --- 雙層技能樹邏輯 ---
+            let waterDepth = 0;
+            if (scrollY > pipeScrollStart && trunkLen > 0) {
+                document.getElementById('exp-glow').style.opacity = 0;
+                document.getElementById('exp-core').style.opacity = 0;
+
+                waterDepth = (scrollY - pipeScrollStart) * 1.2;
+                absolutePenY = pipeStageTopOffset + waterDepth; 
+                
+                let trunkDraw = Math.min(waterDepth, trunkLen);
+                document.getElementById('trunk-tail').style.strokeDashoffset = trunkLen - trunkDraw;
+                
+                let cometDash = `${cometLength} ${trunkLen + 1000}`;
+                document.getElementById('trunk-glow').style.strokeDasharray = cometDash;
+                document.getElementById('trunk-core').style.strokeDasharray = cometDash;
+                document.getElementById('trunk-glow').style.strokeDashoffset = cometLength - waterDepth;
+                document.getElementById('trunk-core').style.strokeDashoffset = cometLength - waterDepth;
+
+                animPaths.forEach(cat => {
+                    if (waterDepth > cat.triggerDepth) {
+                        let branchSpeed = 3.5; 
+                        let groupDepth = (waterDepth - cat.triggerDepth) * branchSpeed;
+
+                        let catTailDraw = Math.min(groupDepth, cat.len);
+                        document.getElementById(`${cat.id}-tail`).style.strokeDashoffset = cat.len - catTailDraw;
+
+                        let cCometDash = `${cometLength} ${cat.len + 1000}`;
+                        document.getElementById(`${cat.id}-glow`).style.strokeDasharray = cCometDash;
+                        document.getElementById(`${cat.id}-core`).style.strokeDasharray = cCometDash;
+                        document.getElementById(`${cat.id}-glow`).style.strokeDashoffset = cometLength - groupDepth;
+                        document.getElementById(`${cat.id}-core`).style.strokeDashoffset = cometLength - groupDepth;
+
+                        if (groupDepth >= cat.len) {
+                            if (!cat.flashed) { cat.boxEl.classList.add('flooded'); cat.flashed = true; }
+
+                            cat.children.forEach(skill => {
+                                let skillRawDist = groupDepth - cat.len; 
+                                if (skillRawDist > 0) {
+                                    let skillTailDraw = Math.min(skillRawDist, skill.len);
+                                    document.getElementById(`${skill.id}-tail`).style.strokeDashoffset = skill.len - skillTailDraw;
+
+                                    let sCometDash = `${cometLength} ${skill.len + 1000}`;
+                                    document.getElementById(`${skill.id}-glow`).style.strokeDasharray = sCometDash;
+                                    document.getElementById(`${skill.id}-core`).style.strokeDasharray = sCometDash;
+                                    document.getElementById(`${skill.id}-glow`).style.strokeDashoffset = cometLength - skillRawDist;
+                                    document.getElementById(`${skill.id}-core`).style.strokeDashoffset = cometLength - skillRawDist;
+
+                                    if (skillRawDist >= skill.len) {
+                                        if (!skill.flashed) { skill.boxEl.classList.add('flooded'); skill.flashed = true; }
+                                    } else {
+                                        if (skill.flashed) { skill.boxEl.classList.remove('flooded'); skill.flashed = false; }
+                                    }
+                                } else {
+                                    document.getElementById(`${skill.id}-tail`).style.strokeDashoffset = skill.len;
+                                    document.getElementById(`${skill.id}-glow`).style.strokeDasharray = `0 10000`;
+                                    document.getElementById(`${skill.id}-core`).style.strokeDasharray = `0 10000`;
+                                    if (skill.flashed) { skill.boxEl.classList.remove('flooded'); skill.flashed = false; }
+                                }
+                            });
+                        } else {
+                            if (cat.flashed) { cat.boxEl.classList.remove('flooded'); cat.flashed = false; }
+                            cat.children.forEach(skill => {
+                                document.getElementById(`${skill.id}-tail`).style.strokeDashoffset = skill.len;
+                                document.getElementById(`${skill.id}-glow`).style.strokeDasharray = `0 10000`;
+                                document.getElementById(`${skill.id}-core`).style.strokeDasharray = `0 10000`;
+                                if (skill.flashed) { skill.boxEl.classList.remove('flooded'); skill.flashed = false; }
+                            });
+                        }
+                    } else {
+                        document.getElementById(`${cat.id}-tail`).style.strokeDashoffset = cat.len;
+                        document.getElementById(`${cat.id}-glow`).style.strokeDasharray = `0 10000`;
+                        document.getElementById(`${cat.id}-core`).style.strokeDasharray = `0 10000`;
+                        if (cat.flashed) { cat.boxEl.classList.remove('flooded'); cat.flashed = false; }
+                        
+                        cat.children.forEach(skill => {
+                            document.getElementById(`${skill.id}-tail`).style.strokeDashoffset = skill.len;
+                            document.getElementById(`${skill.id}-glow`).style.strokeDasharray = `0 10000`;
+                            document.getElementById(`${skill.id}-core`).style.strokeDasharray = `0 10000`;
+                            if (skill.flashed) { skill.boxEl.classList.remove('flooded'); skill.flashed = false; }
+                        });
+                    }
+                });
+            } else {
+                let glowEl = document.getElementById('exp-glow');
+                if (glowEl) { glowEl.style.opacity = 1; document.getElementById('exp-core').style.opacity = 1; }
+                let trunkTail = document.getElementById('trunk-tail');
+                if(trunkTail) trunkTail.style.strokeDashoffset = trunkLen;
+            }
+
+            // --- 運鏡下降邏輯 ---
+            let targetScreenY = vh * 0.8; 
+            let camTransStart = pipeScrollStart;  
+            let camTransEnd = pipeScrollStart + 800; 
+            
+            if (scrollY >= camTransStart && scrollY <= camTransEnd) {
+                let p = (scrollY - camTransStart) / (camTransEnd - camTransStart);
+                let ease = p * p * (3 - 2 * p); 
+                targetScreenY = vh * (0.8 + (0.95 - 0.8) * ease);
+            } else if (scrollY > camTransEnd) {
+                targetScreenY = vh * 0.95;
+            }
+
+            let shiftY = absolutePenY > targetScreenY ? absolutePenY - targetScreenY : 0;
+            masterScene.style.transform = `translateY(-${shiftY}px)`;
+
+            // --- Gallery 黑幕轉場與相片橫移 ---
+            let s3Rect = s3Track.getBoundingClientRect();
+            
+            let maxMove1 = Math.max(0, row1.scrollWidth - vw + 100);
+            let maxMove2 = Math.max(0, row2.scrollWidth - vw + 100);
+            
+            if (s3Rect.top <= vh && s3Rect.top > 0) {
+                let darkP = 1 - (s3Rect.top / vh); 
+                let r = Math.floor(255 - (255 - 18) * darkP);
+                document.body.style.backgroundColor = `rgb(${r}, ${r}, ${r})`;
+                darkOverlay.style.opacity = darkP; 
+                masterScene.style.opacity = 1 - darkP; 
+                
+                row1.style.transform = `translate3d(0, 0, 0)`;
+                row2.style.transform = `translate3d(${-maxMove2}px, 0, 0)`;
+            } else if (s3Rect.top <= 0) {
+                document.body.style.backgroundColor = 'var(--bg-dark)';
+                darkOverlay.style.opacity = 1; 
+                masterScene.style.opacity = 0; 
+                
+                let progress = Math.max(0, Math.min(-s3Rect.top / (s3Rect.height - vh), 1));
+
+                let currentX1 = -maxMove1 * progress; 
+                let currentX2 = -maxMove2 + (maxMove2 * progress);
+
+                row1.style.transform = `translate3d(${currentX1}px, 0, 0)`;
+                row2.style.transform = `translate3d(${currentX2}px, 0, 0)`;
+            } else {
+                document.body.style.backgroundColor = 'var(--bg-light)';
+                darkOverlay.style.opacity = 0; 
+                masterScene.style.opacity = 1; 
+            }
+        });
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => { if (entry.isIntersecting) entry.target.classList.add('show'); });
+        }, { threshold: 0.15 });
+        document.querySelectorAll('.testimonial-card').forEach(card => observer.observe(card));
+
+        setTimeout(() => window.dispatchEvent(new Event('scroll')), 200);
+        window.addEventListener('resize', () => { location.reload(); });
+    </script>
+</body>
+</html>
